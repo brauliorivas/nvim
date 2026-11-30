@@ -51,7 +51,6 @@ return {
 
     telescope.load_extension('fzf')
     telescope.load_extension('scope')
-    telescope.load_extension('harpoon-core')
     telescope.load_extension('zoxide')
     telescope.load_extension('file_browser')
 

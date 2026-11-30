@@ -1,37 +1,77 @@
-return {
-	"MeanderingProgrammer/harpoon-core.nvim",
-	config = function()
-		require("harpoon-core").setup({
-			default_action = nil,
-			delete_confirmation = false,
-		})
+local function harpoon_list()
+  return require('harpoon'):list()
+end
 
-		---@param lhs string
-		---@param rhs string|function
-		---@param desc string
-		local function map(lhs, rhs, desc)
-			vim.keymap.set("n", lhs, rhs, { desc = desc })
-		end
-		local mark = require("harpoon-core.mark")
-		local ui = require("harpoon-core.ui")
-		for i = 1, 9 do
-			map(string.format("<leader>%d", i), function()
-				ui.nav_file(i)
-			end, string.format("Harpoon open file %d", i))
-		end
-		map("<C-h>", function() ui.nav_file(1) end, "Go to first file")
-		map("<C-t>", function() ui.nav_file(2) end, "Go to second file")
-		map("<C-n>", function() ui.nav_file(3) end, "Go to third file")
-		map("<C-s>", function() ui.nav_file(4) end, "Go to fourth file")
-		map("<leader>0", function() ui.nav_file(10) end, "Go to tenth file")
-		map("<leader>ha", mark.add_file, "Add current file")
-		map("<leader>hr", mark.rm_file, "Remove current file")
-		map("<leader>hu", ui.toggle_quick_menu, "Toggle UI")
-		map("<leader>hn", ui.nav_next, "Next file")
-		map("<leader>hp", ui.nav_prev, "Previous file")
-		map("<C-e>", function ()
-		  require("telescope").extensions["harpoon-core"].marks()
-      vim.cmd("stopinsert")
-		end, "Telescope menu")
-	end,
+local function telescope_marks()
+  local list = harpoon_list()
+  local entries = {}
+  for index = 1, list:length() do
+    local item = list.items[index]
+    if item then
+      entries[#entries + 1] = { index = index, path = item.value }
+    end
+  end
+
+  local actions = require('telescope.actions')
+  local config = require('telescope.config').values
+  local opts = { cwd = list.config.get_root_dir(), initial_mode = 'normal' }
+  require('telescope.pickers').new(opts, {
+    prompt_title = 'Harpoon',
+    finder = require('telescope.finders').new_table({
+      results = entries,
+      entry_maker = function(entry)
+        return {
+          value = entry.index,
+          display = entry.path,
+          ordinal = entry.path,
+          path = vim.fs.joinpath(opts.cwd, entry.path),
+        }
+      end,
+    }),
+    previewer = config.file_previewer(opts),
+    sorter = config.generic_sorter(opts),
+    attach_mappings = function(prompt_bufnr)
+      actions.select_default:replace(function()
+        local entry = require('telescope.actions.state').get_selected_entry()
+        if entry then
+          actions.close(prompt_bufnr)
+          list:select(entry.value)
+        end
+      end)
+      return true
+    end,
+  }):find()
+end
+
+local function select_mark(index)
+  return function()
+    harpoon_list():select(index)
+  end
+end
+
+return {
+  'ThePrimeagen/harpoon',
+  branch = 'harpoon2',
+  dependencies = { 'nvim-lua/plenary.nvim', 'nvim-telescope/telescope.nvim' },
+  config = function()
+    require('harpoon'):setup()
+
+    vim.keymap.set('n', '<C-h>', select_mark(1), { desc = 'Go to first file' })
+    vim.keymap.set('n', '<C-t>', select_mark(2), { desc = 'Go to second file' })
+    vim.keymap.set('n', '<C-n>', select_mark(3), { desc = 'Go to third file' })
+    vim.keymap.set('n', '<C-s>', select_mark(4), { desc = 'Go to fourth file' })
+    vim.keymap.set('n', '<leader>ha', function()
+      harpoon_list():add()
+    end, { desc = 'Add current file' })
+    vim.keymap.set('n', '<leader>hr', function()
+      harpoon_list():remove()
+    end, { desc = 'Remove current file' })
+    vim.keymap.set('n', '<leader>hu', telescope_marks, { desc = 'Telescope Harpoon marks' })
+    vim.keymap.set('n', '<leader>hn', function()
+      harpoon_list():next()
+    end, { desc = 'Next file' })
+    vim.keymap.set('n', '<leader>hp', function()
+      harpoon_list():prev()
+    end, { desc = 'Previous file' })
+  end,
 }
