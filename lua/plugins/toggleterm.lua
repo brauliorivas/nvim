@@ -2,6 +2,13 @@ return {
   'akinsho/toggleterm.nvim',
   opts = {
     open_mapping = [[<M-t>]],
+    on_open = function(term)
+      if term.direction == 'vertical' then
+        vim.wo[term.window].winfixwidth = false
+      elseif term.direction == 'horizontal' then
+        vim.wo[term.window].winfixheight = false
+      end
+    end,
   },
   config = function(_, opts)
     require('toggleterm').setup(opts)
