@@ -54,7 +54,12 @@ return {
   branch = 'harpoon2',
   dependencies = { 'nvim-lua/plenary.nvim', 'nvim-telescope/telescope.nvim' },
   config = function()
-    require('harpoon'):setup()
+    require('harpoon'):setup({
+      settings = {
+        save_on_toggle = true,
+        sync_on_ui_close = true,
+      },
+    })
 
     vim.keymap.set('n', '<C-h>', select_mark(1), { desc = 'Go to first file' })
     vim.keymap.set('n', '<C-t>', select_mark(2), { desc = 'Go to second file' })
@@ -67,6 +72,9 @@ return {
       harpoon_list():remove()
     end, { desc = 'Remove current file' })
     vim.keymap.set('n', '<leader>hu', telescope_marks, { desc = 'Telescope Harpoon marks' })
+    vim.keymap.set('n', '<C-e>', function()
+      require('harpoon').ui:toggle_quick_menu(harpoon_list())
+    end, { desc = 'Toggle Harpoon UI' })
     vim.keymap.set('n', '<leader>hn', function()
       harpoon_list():next()
     end, { desc = 'Next file' })
