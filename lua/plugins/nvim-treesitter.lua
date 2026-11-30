@@ -38,24 +38,21 @@ return {
 
     require 'nvim-treesitter'.install(ts_languages)
 
-    function table_concat(t1, t2)
-      local t3 = {}
-      for _, v in ipairs(t1) do
-        table.insert(t3, v)
-      end
-      for _, v in ipairs(t2) do
-        table.insert(t3, v)
-      end
-      return t3
+    local enabled = {}
+    for _, language in ipairs(ts_languages) do
+      enabled[language] = true
     end
+    enabled.javascriptreact = true
+    enabled.typescriptreact = true
 
-    vim.api.nvim_create_autocmd('FileType', {
-      pattern = table_concat(ts_languages, {
-        'javascriptreact',
-        'typescriptreact',
-      }),
-      callback = function()
-        vim.treesitter.start()
+    local group = vim.api.nvim_create_augroup('UserTreesitterFolding', { clear = true })
+    vim.api.nvim_create_autocmd({ 'FileType', 'BufWinEnter' }, {
+      group = group,
+      callback = function(args)
+        if args.buf ~= vim.api.nvim_get_current_buf() or not enabled[vim.bo[args.buf].filetype] then
+          return
+        end
+        vim.treesitter.start(args.buf)
         vim.wo[0][0].foldexpr = 'v:lua.vim.treesitter.foldexpr()'
         vim.wo[0][0].foldmethod = 'expr'
       end,
