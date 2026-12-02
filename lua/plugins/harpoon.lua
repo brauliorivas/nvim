@@ -113,7 +113,17 @@ return {
   branch = 'harpoon2',
   dependencies = { 'nvim-lua/plenary.nvim', 'nvim-telescope/telescope.nvim' },
   config = function()
+    local select_file = require('harpoon.config').get_default_config().default.select
     require('harpoon'):setup({
+      default = {
+        select = function(item, list, options)
+          select_file(item, list, options)
+          -- Already-loaded unlisted buffers stay unlisted when Harpoon opens them.
+          if item and not vim.bo.buflisted then
+            vim.bo.buflisted = true
+          end
+        end,
+      },
       settings = {
         save_on_toggle = true,
         sync_on_ui_close = true,
