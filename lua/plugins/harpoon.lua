@@ -3,44 +3,103 @@ local function harpoon_list()
 end
 
 local function telescope_marks()
-  local list = harpoon_list()
-  local entries = {}
-  for index = 1, list:length() do
-    local item = list.items[index]
-    if item then
-      entries[#entries + 1] = { index = index, path = item.value }
-    end
-  end
-
+  local harpoon = require('harpoon')
+  local list = harpoon:list()
   local actions = require('telescope.actions')
+  local action_state = require('telescope.actions.state')
+  local finders = require('telescope.finders')
   local config = require('telescope.config').values
   local opts = { cwd = list.config.get_root_dir(), initial_mode = 'normal' }
-  require('telescope.pickers').new(opts, {
-    prompt_title = 'Harpoon',
-    finder = require('telescope.finders').new_table({
+
+  local function make_finder()
+    local entries = {}
+    for index = 1, list:length() do
+      local item = list:get(index)
+      if item then
+        entries[#entries + 1] = {
+          value = index,
+          display = item.value,
+          ordinal = item.value,
+          path = vim.fs.joinpath(opts.cwd, item.value),
+        }
+      end
+    end
+    return finders.new_table({
       results = entries,
       entry_maker = function(entry)
-        return {
-          value = entry.index,
-          display = entry.path,
-          ordinal = entry.path,
-          path = vim.fs.joinpath(opts.cwd, entry.path),
-        }
+        return entry
       end,
-    }),
-    previewer = config.file_previewer(opts),
-    sorter = config.generic_sorter(opts),
-    attach_mappings = function(prompt_bufnr)
-      actions.select_default:replace(function()
-        local entry = require('telescope.actions.state').get_selected_entry()
-        if entry then
-          actions.close(prompt_bufnr)
-          list:select(entry.value)
+    })
+  end
+
+  local sorter = config.generic_sorter(opts)
+  local score_match = sorter.scoring_function
+  -- Keep fuzzy filtering while displaying matches in Harpoon order.
+  sorter.scoring_function = function(self, prompt, line, entry)
+    if score_match(self, prompt, line, entry) == -1 then
+      return -1
+    end
+    return entry.value
+  end
+
+  local moved_row
+  require('telescope.pickers')
+    .new(opts, {
+      prompt_title = 'Harpoon',
+      finder = make_finder(),
+      previewer = config.file_previewer(opts),
+      sorter = sorter,
+      sorting_strategy = 'ascending',
+      selection_strategy = 'row',
+      on_complete = {
+        function(picker)
+          if moved_row then
+            picker:set_selection(moved_row)
+            moved_row = nil
+          end
+        end,
+      },
+      attach_mappings = function(prompt_bufnr, map)
+        local picker = action_state.get_current_picker(prompt_bufnr)
+
+        local function move_mark(direction)
+          local entry = picker:get_selection()
+          local row = picker:get_selection_row() + direction
+          local neighbor = picker.manager:get_entry(picker:get_index(row))
+          if entry and neighbor then
+            local from, to = entry.value, neighbor.value
+            list.items[from], list.items[to] = list.items[to], list.items[from]
+            harpoon:sync()
+            moved_row = row
+            picker:refresh(make_finder())
+          end
         end
-      end)
-      return true
-    end,
-  }):find()
+
+        map('n', 'J', function()
+          move_mark(1)
+        end, { desc = 'Move Harpoon mark down' })
+        map('n', 'K', function()
+          move_mark(-1)
+        end, { desc = 'Move Harpoon mark up' })
+        map('n', 'dd', function()
+          local entry = picker:get_selection()
+          if entry then
+            list:remove_at(entry.value)
+            picker:refresh(make_finder())
+          end
+        end, { desc = 'Remove Harpoon mark' })
+
+        actions.select_default:replace(function()
+          local entry = picker:get_selection()
+          if entry then
+            actions.close(prompt_bufnr)
+            list:select(entry.value)
+          end
+        end)
+        return true
+      end,
+    })
+    :find()
 end
 
 local function select_mark(index)
